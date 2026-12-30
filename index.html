@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Danfoss ERC 21X 系列控制器 — 互動模擬器</title>
+<style>
+  :root {
+    --fs-h1: clamp(1.02rem, 2.2vw, 1.32rem);
+    --fs-led: clamp(2.1rem, 6.2vw, 3.45rem);
+    --fs-card: clamp(0.88rem, 1.4vw, 0.98rem);
+    --bg-dark: #12151a;
+    --panel-bg: #1e232b;
+    --bezel: #0d0f12;
+    --led-red: #ff3b30;
+    --led-green: #22ee5b;
+    --led-amber: #ffaa00;
+    --danfoss-red: #c8102e;
+    --text-main: #e2e8f0;
+    --text-muted: #94a3b8;
+    --border: #334155;
+    --accent: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', 'Microsoft JhengHei', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { background: var(--bg-dark); color: var(--text-main); padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 14px; overflow-x: hidden; }
+  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  header h1 { font-size: var(--fs-h1); color: var(--accent); line-height: 1.25; }
+  header span { font-size: 0.85rem; color: var(--text-muted); }
+
+  .main-grid { display: grid; grid-template-columns: 540px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1120px) { .main-grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .card-title { font-size: 0.95rem; font-weight: bold; color: #f8fafc; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .model-switch { display: flex; gap: 6px; }
+  .model-btn { padding: 4px 10px; border-radius: 4px; border: 1px solid #475569; background: #141922; color: #cbd5e1; font-size: 0.76rem; font-weight: bold; cursor: pointer; }
+  .model-btn.active { background: var(--danfoss-red); border-color: #ef4444; color: #fff; }
+
+  /* ERC 21X Front Panel matching photo & manual */
+  .erc-bezel {
+    background: linear-gradient(160deg, #1b1e24 0%, #0b0d10 100%);
+    border: 3px solid #303640;
+    border-radius: 10px 14px 14px 10px;
+    padding: 12px;
+    display: grid;
+    grid-template-columns: 1fr 122px;
+    gap: 10px;
+    box-shadow: 0 12px 28px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.08);
+    user-select: none;
+  }
+  @media (max-width: 560px) { .erc-bezel { grid-template-columns: 1fr; } }
+
+  .erc-glass {
+    background: #060709;
+    border: 2px solid #232830;
+    border-radius: 6px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 158px;
+  }
+  .erc-glass-top { display: flex; justify-content: space-between; align-items: center; }
+  .erc-brand { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 700; font-size: 1.05rem; color: #f8fafc; letter-spacing: 0.3px; }
+  .erc-bell { font-size: 0.85rem; color: #2b313b; transition: 0.15s; }
+  .erc-bell.on { color: var(--led-amber); text-shadow: 0 0 8px var(--led-amber); }
+
+  .erc-lcd-body { display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; gap: 6px; margin: 4px 0; }
+  .erc-icons-left { display: flex; flex-direction: column; align-items: center; gap: 7px; font-size: 0.9rem; color: #282e38; }
+  .erc-ic.night.on { color: #cbd5e1; text-shadow: 0 0 7px #e2e8f0; }
+  .erc-ic.comp.on { color: var(--led-green); text-shadow: 0 0 8px var(--led-green); }
+  .erc-ic.comp.blink { color: var(--led-green); animation: blink 0.45s infinite alternate; }
+  .erc-ic.def.on { color: var(--accent); text-shadow: 0 0 8px var(--accent); }
+  .erc-ic.fan.on { color: var(--led-green); text-shadow: 0 0 8px var(--led-green); }
+
+  .erc-digits {
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: var(--fs-led);
+    font-weight: 800;
+    color: var(--led-red);
+    text-shadow: 0 0 14px rgba(255, 59, 48, 0.72);
+    text-align: right;
+    letter-spacing: 6px;
+    line-height: 1.05;
+    overflow: hidden;
+  }
+  .erc-units-right { display: flex; flex-direction: column; align-items: center; gap: 14px; font-family: 'Consolas', monospace; font-weight: 800; font-size: 1rem; color: #282e38; }
+  .erc-u.on { color: var(--led-red); text-shadow: 0 0 8px rgba(255,59,48,0.65); }
+
+  .erc-glass-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #161b22; padding-top: 6px; font-family: monospace; font-size: 0.72rem; color: #94a3b8; }
+  .erc-u00 { color: #4ade80; background: #0b2216; border: 1px solid #14532d; padding: 1px 6px; border-radius: 3px; font-weight: bold; }
+
+  .erc-keypad { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: center; }
+  .erc-key {
+    touch-action: manipulation;
+    background: #14171d;
+    border: 1.5px solid #374151;
+    border-radius: 6px;
+    color: #f1f5f9;
+    cursor: pointer;
+    height: 74px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    box-shadow: 0 3px 0 #050608;
+    transition: transform 0.05s, border-color 0.1s;
+  }
+  .erc-key:active, .erc-key.kbd-pressed { transform: translateY(2px); box-shadow: 0 1px 0 #050608; border-color: var(--accent); background: #1e293b; }
+  .erc-key .sym { font-size: 1.05rem; font-weight: 800; line-height: 1; }
+  .erc-key .ico { font-size: 0.92rem; line-height: 1; color: #cbd5e1; }
+  .erc-key .lbl { font-size: 0.65rem; font-weight: 700; color: #94a3b8; letter-spacing: 0.4px; }
+
+  .blink-char { animation: blink 0.55s infinite alternate; text-decoration: underline; }
+  @keyframes blink { from { opacity: 1; } to { opacity: 0.2; } }
+
+  .key-hint { font-size: 0.78rem; color: var(--text-muted); margin-top: 8px; line-height: 1.55; }
+  .key-hint code { background: #0f172a; padding: 1px 5px; border-radius: 3px; color: var(--accent); }
+
+  .sim-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  @media (max-width: 560px) { .sim-controls { grid-template-columns: 1fr; } }
+  .ctrl-item { background: #161a20; padding: 8px 10px; border-radius: 6px; border: 1px solid #28303d; }
+  .ctrl-item label { display: flex; justify-content: space-between; font-size: 0.8rem; color: #cbd5e1; margin-bottom: 4px; }
+  .ctrl-item input[type=range] { width: 100%; accent-color: var(--accent); }
+  .eci-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .toggle-btn {
+    flex: 1; min-width: 120px; padding: 7px 8px; border-radius: 5px; border: 1px solid var(--border);
+    background: #161a20; color: #cbd5e1; cursor: pointer; font-size: 0.78rem; font-weight: bold;
+  }
+  .toggle-btn.active { background: #065f46; border-color: #10b981; color: #fff; }
+  .toggle-btn.warn.active { background: #7c2d12; border-color: #f97316; color: #fff; }
+
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 12px; flex-wrap: wrap; }
+  .tab-btn {
+    padding: 8px 12px; background: transparent; border: none; color: var(--text-muted);
+    cursor: pointer; font-weight: bold; border-bottom: 2px solid transparent; font-size: 0.86rem;
+  }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  @media (max-width: 720px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .kpi-box { background: #141921; border: 1px solid #283244; border-radius: 6px; padding: 10px; }
+  .kpi-label { font-size: 0.74rem; color: var(--text-muted); }
+  .kpi-val { font-size: 1.12rem; font-weight: bold; font-family: monospace; color: #f8fafc; margin-top: 2px; }
+  .kpi-sub { font-size: 0.7rem; color: #4ade80; margin-top: 2px; }
+
+  .preset-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
+  .preset-btn {
+    background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 4px 8px;
+    border-radius: 4px; font-size: 0.75rem; cursor: pointer;
+  }
+  .preset-btn:hover, .preset-btn.selected { border-color: var(--accent); color: var(--accent); background: #0f2438; }
+  .btn-primary { background: #0284c7; border: none; color: #fff; padding: 6px 12px; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 0.8rem; }
+  .btn-primary:hover { background: #0369a1; }
+
+  .filter-row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .filter-row input, .filter-row select {
+    background: #0f172a; border: 1px solid var(--border); color: #fff; padding: 6px 10px; border-radius: 4px; font-size: 0.82rem;
+  }
+  .filter-row input { flex: 1; min-width: 180px; }
+
+  .log-box {
+    background: #090b0e; border: 1px solid #1e293b; border-radius: 4px; padding: 10px;
+    height: 185px; overflow-y: auto; font-family: 'Consolas', monospace; font-size: 0.8rem; line-height: 1.5;
+  }
+  .log-evt { color: #38bdf8; }
+  .log-alm { color: #fbbf24; }
+  .log-err { color: #f87171; }
+  .log-info { color: #94a3b8; }
+
+  .reg-table-wrap { max-height: 460px; overflow-y: auto; border: 1px solid var(--border); border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid #1e293b; text-align: left; }
+  th { background: #0f172a; color: var(--accent); position: sticky; top: 0; }
+  tr:hover { background: #1e293b; }
+  .code-cell { font-family: monospace; color: #fbbf24; font-weight: bold; }
+  .val-cell { font-family: monospace; color: #4ade80; font-weight: bold; }
+  .hidden-row { opacity: 0.55; }
+
+  .alarm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 6px; margin-bottom: 10px; }
+  .alarm-chip { display: flex; justify-content: space-between; align-items: center; background: #141921; border: 1px solid #283244; padding: 6px 8px; border-radius: 4px; font-size: 0.78rem; }
+  .alarm-chip.active { border-color: #ef4444; background: #3b1116; color: #fecaca; }
+
+  .wiring-svg-wrap { background: #0b0e13; border: 1px solid #263142; border-radius: 6px; padding: 10px; margin-bottom: 12px; overflow-x: auto; }
+  .toast { position: fixed; bottom: 18px; right: 18px; background: #0f172a; border: 1px solid var(--accent); color: #f8fafc; padding: 8px 14px; border-radius: 6px; font-size: 0.82rem; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 50; }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 640px) {
+    .erc-bezel { grid-template-columns: 1fr; padding: 10px; gap: 8px; }
+    .erc-glass { min-height: 132px; padding: 8px 10px; }
+    .erc-keypad { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .erc-key { height: 62px; }
+    .card { padding: 12px; }
+    .tab-btn { padding: 7px 8px; font-size: 0.78rem; }
+  }
+  @media (orientation: landscape) and (max-height: 520px) {
+    .erc-glass { min-height: 106px; }
+    .erc-key { height: 52px; }
+    .log-box { height: 130px; }
+  }
+
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Danfoss ERC 21X 系列控制器 — 互動模擬器</h1>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><div class="model-switch" id="model-switch">
+    <button class="model-btn" data-model="211">ERC 211</button>
+    <button class="model-btn active" data-model="213">ERC 213</button>
+    <button class="model-btn" data-model="214">ERC 214</button>
+  </div>
+</header>
+
+<div class="main-grid">
+  <!-- LEFT: PANEL & SIGNAL SIMULATOR -->
+  <div class="card">
+    <div class="card-title">
+      <span>1. 前面板操作模擬 (ERC 21X · 83×36mm)</span>
+      <span id="state-indicator" style="font-size:0.78rem; color:#38bdf8;">主畫面 · Sair</span>
+    </div>
+
+    <div class="erc-bezel">
+      <div class="erc-glass">
+        <div class="erc-glass-top">
+          <span class="erc-brand">Danfoss</span>
+          <span class="erc-bell" id="ic-bell" title="警報指示">🔔</span>
+        </div>
+        <div class="erc-lcd-body">
+          <div class="erc-icons-left">
+            <span class="erc-ic night" id="ic-night" title="夜間節能">🌙</span>
+            <span class="erc-ic comp" id="ic-comp" title="壓縮機/降溫閃爍">❄️</span>
+            <span class="erc-ic def" id="ic-def" title="除霜">💧</span>
+            <span class="erc-ic fan" id="ic-fan" title="風扇">✳️</span>
+          </div>
+          <div class="erc-digits" id="disp-main">35</div>
+          <div class="erc-units-right">
+            <span class="erc-u" id="u-f">°F</span>
+            <span class="erc-u" id="u-c">°C</span>
+          </div>
+        </div>
+        <div class="erc-glass-foot">
+          <span id="disp-subinfo">AP0 · Sair 1.7°C</span>
+          <span class="erc-u00" id="disp-status">S0</span>
+        </div>
+      </div>
+
+      <div class="erc-keypad">
+        <button class="erc-key" id="btn-back" title="短按：返回(<) / 長按：降溫(Pull-down)">
+          <span class="sym">&lt;</span><span class="ico">❄️</span><span class="lbl">BACK/PUD</span>
+        </button>
+        <button class="erc-key" id="btn-up" title="短按：上移/數值+ / 長按：開關機(r12)">
+          <span class="sym">^</span><span class="ico">⏻</span><span class="lbl">ON/OFF</span>
+        </button>
+        <button class="erc-key" id="btn-set" title="短按：溫度設定(r00)/確認 / 長按：MENU">
+          <span class="ico">⚙</span><span class="lbl">SET</span>
+        </button>
+        <button class="erc-key" id="btn-down" title="短按：下移/數值- / 長按：除霜">
+          <span class="ico">💧</span><span class="sym">v</span><span class="lbl">DEF</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="key-hint">
+      <strong>按鍵與快捷鍵：</strong><code>←</code>=&lt;、<code>↑</code>=^、<code>↓</code>=v、<code>Enter</code>=SET；長按 0.85s 進 <code>MENU</code>/<code>ON-OFF</code>/除霜/降溫。同時按住 <code>↑+↓</code> 解鎖（<code>LoC</code>→<code>unl</code>），編輯時快速歸零；開機按 <code>FAC</code> 可復位。
+    </div>
+
+    <div class="card-title" style="margin-top:14px; border-top:1px solid var(--border); padding-top:10px;">
+      <span>2. 虛擬感測器與數位輸入</span><button type="button" class="preset-btn" id="btn-toggle-a72">A72 電壓保護：OFF</button>
+      <div style="display:flex; gap:6px;">
+        <button class="preset-btn" id="btn-power-rst">開機 FAC 復位</button>
+        <button class="preset-btn" id="btn-time-acc">時間加速：1x</button>
+      </div>
+    </div>
+    <div class="sim-controls">
+      <div class="ctrl-item">
+        <label><span>Sair 空氣感測器 (°C)</span><span id="lbl-sair">2.0 °C</span></label>
+        <input type="range" id="sim-sair" min="-35" max="75" step="0.5" value="2.0">
+      </div>
+      <div class="ctrl-item">
+        <label><span>S5 除霜感測器 (°C)</span><span id="lbl-s5">-4.0 °C</span></label>
+        <input type="range" id="sim-s5" min="-35" max="30" step="0.5" value="-4.0">
+      </div>
+      <div class="ctrl-item">
+        <label><span>Sc 冷凝器感測器 (°C)</span><span id="lbl-sc">36.0 °C</span></label>
+        <input type="range" id="sim-sc" min="0" max="110" step="1" value="36">
+      </div>
+      <div class="ctrl-item">
+        <label><span>供電電壓 (V AC)</span><span id="lbl-vac">230 V</span></label>
+        <input type="range" id="sim-vac" min="80" max="285" step="5" value="230">
+      </div>
+    </div>
+    <div class="eci-row">
+      <button class="toggle-btn" id="btn-di1">DI1：OFF (<span id="di1-fn">nC</span>)</button>
+      <button class="toggle-btn" id="btn-di2">DI2：OFF (<span id="di2-fn">nC</span>)</button>
+      <button class="toggle-btn warn" id="btn-night">夜間節能 (u13)：OFF</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: TELEMETRY, PARAMETERS & WIRING -->
+  <div class="card">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-mon">3. 輸出狀態、警報與事件紀錄</button>
+      <button class="tab-btn" data-tab="tab-param">4. 參數表與 App 0–7 預設值</button>
+      <button class="tab-btn" data-tab="tab-wire">5. 感測器電阻與接線圖 (1–18)</button>
+    </div>
+
+    <div id="tab-mon" class="tab-pane active">
+      <div class="kpi-row" id="kpi-row">
+        <div class="kpi-box"><div class="kpi-label">狀態 (u00)</div><div class="kpi-val" id="kpi-u00">S0</div><div class="kpi-sub" id="kpi-u00-desc">冷卻/加熱 ON</div></div>
+        <div class="kpi-box"><div class="kpi-label">DO1 壓縮機 (u58)</div><div class="kpi-val" id="kpi-do1">OFF</div><div class="kpi-sub">16A / 10FLA@230V</div></div>
+        <div class="kpi-box"><div class="kpi-label">DO2 (u60)</div><div class="kpi-val" id="kpi-do2">OFF</div><div class="kpi-sub" id="kpi-do2-cfg">o71 = dEF</div></div>
+        <div class="kpi-box"><div class="kpi-label">DO3/DO4</div><div class="kpi-val" id="kpi-do3">OFF</div><div class="kpi-sub" id="kpi-do4-sub">3A 風扇</div></div>
+      </div>
+
+      <div class="preset-bar" id="app-preset-bar">
+        <span style="font-size:0.78rem; color:var(--text-muted);">App 預設：</span>
+        <button class="preset-btn selected" data-app="0">AP0</button>
+        <button class="preset-btn" data-app="1">AP1</button>
+        <button class="preset-btn" data-app="2">AP2</button>
+        <button class="preset-btn" data-app="3">AP3</button>
+        <button class="preset-btn" data-app="4">AP4</button>
+        <button class="preset-btn" data-app="5">AP5</button>
+        <button class="preset-btn" data-app="6">AP6</button>
+        <button class="preset-btn" data-app="7">AP7 (加熱)</button>
+      </div>
+
+      <div class="card-title" style="margin-bottom:6px;"><span>警報與感測器故障注入 (Table 38)</span></div>
+      <div class="alarm-grid" id="alarm-grid"></div>
+
+      <div class="card-title" style="margin-bottom:6px;">
+        <span>事件與狀態紀錄</span>
+        <button type="button" class="preset-btn" id="btn-clear-log">清除紀錄</button>
+      </div>
+      <div class="log-box" id="evt-log">
+        <div class="log-info">ERC 21X 模擬器已就緒（預設 ERC 213 · AP0）。A80 冷凝器鎖定需將 r12 設為 OFF 再切回 ON 復位。</div>
+      </div>
+    </div>
+
+    <div id="tab-param" class="tab-pane">
+      <div class="filter-row">
+        <input type="text" id="param-search" placeholder="搜尋參數代碼或說明（r00, o07, o36, o71, P76）...">
+        <select id="param-group-filter">
+          <option value="ALL">全部群組</option>
+          <option value="cFg">cFg</option><option value="r--">r--</option><option value="A--">A--</option>
+          <option value="d--">d--</option><option value="F--">F--</option><option value="c--">c--</option>
+          <option value="o--">o--</option><option value="P--">P--</option>
+        </select>
+        <button class="btn-primary" id="btn-apply-app">套用目前 App</button>
+      </div>
+      <div class="reg-table-wrap">
+        <table>
+          <thead><tr><th>群組</th><th>代碼</th><th>說明</th><th>範圍/單位</th><th>AP0</th><th>目前值</th></tr></thead>
+          <tbody id="param-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tab-wire" class="tab-pane">
+      <div class="wiring-svg-wrap" id="wiring-svg-wrap"></div>
+      <div class="card-title" style="margin-bottom:6px;"><span>服務監測代碼對照</span></div>
+      <div class="reg-table-wrap" style="max-height:175px;margin-bottom:10px;">
+        <table>
+          <thead><tr><th>代碼</th><th>中文說明</th><th>代碼</th><th>中文說明</th></tr></thead>
+          <tbody>
+            <tr><td class="code-cell">u00</td><td>控制器狀態 (S0–S32)</td><td class="code-cell">u58/u59</td><td>壓縮機 / 風扇繼電器狀態</td></tr>
+            <tr><td class="code-cell">u01/u02</td><td>Sair 實測 / 參考設定點</td><td class="code-cell">u60/u63</td><td>除霜 / 照明繼電器狀態</td></tr>
+            <tr><td class="code-cell">u09/u29</td><td>S5 蒸發器 / Sc 冷凝器溫度</td><td class="code-cell">o23–o26</td><td>DO1–DO4 計數器 (×100次)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="reg-table-wrap" style="max-height:280px;">
+        <table>
+          <thead><tr><th>代碼</th><th>感測器</th><th>-17.8 °C (Ω)</th><th>-6.7 °C (Ω)</th><th>0 °C (Ω)</th><th>23.9 °C (Ω)</th><th>25 °C (Ω)</th></tr></thead>
+          <tbody>
+            <tr><td class="code-cell">n10</td><td>NTC 10K (EKS 221, β=3435)</td><td class="val-cell">70,317</td><td class="val-cell">40,411</td><td class="val-cell">29,481</td><td class="val-cell">10,459</td><td class="val-cell">10,000</td></tr>
+            <tr><td class="code-cell">n5</td><td>NTC 5K (EKS 211, β=3980)</td><td class="val-cell">42,664</td><td class="val-cell">23,110</td><td class="val-cell">16,325</td><td class="val-cell">5,251</td><td class="val-cell">5,000</td></tr>
+            <tr><td class="code-cell">Ptc</td><td>PTC 990Ω (EKS 111)</td><td class="val-cell">690</td><td class="val-cell">761</td><td class="val-cell">807</td><td class="val-cell">980</td><td class="val-cell">990</td></tr>
+            <tr><td class="code-cell">Pt1</td><td>Pt1000 (AKS 11/12/21)</td><td class="val-cell">931</td><td class="val-cell">974</td><td class="val-cell">1,000</td><td class="val-cell">1,093</td><td class="val-cell">1,100 (IEC 751)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const APP_PRESETS_213 = {
+  0: { name: 'AP0 預設', r00: 2.0, r01: 2.0, r02: -35.0, r03: 50.0, d01: 'EL', d02: 6.0, d03: 8, d04: 30, d09: 'on', d10: 'non', d18: 0, d19: 20.0, d30: 0, F01: 'FAo', o07: 'rE', o61: 'AP0', o71: 'dEF', o36: 'Lig' },
+  1: { name: 'AP1 中溫自然除霜', r00: 4.0, r01: 2.0, r02: 2.0, r03: 6.0, d01: 'nAt', d02: 6.0, d03: 6, d04: 45, d09: 'on', d10: 'non', d18: 0, d19: 20.0, d30: 0, F01: 'FAo', o07: 'rE', o61: 'AP1', o71: 'ALA', o36: 'Lig' },
+  2: { name: 'AP2 中溫電熱定時', r00: 2.0, r01: 2.0, r02: 0.0, r03: 4.0, d01: 'EL', d02: 6.0, d03: 8, d04: 15, d09: 'OFF', d10: 'non', d18: 0, d19: 20.0, d30: 0, F01: 'FAo', o07: 'rE', o61: 'AP2', o71: 'dEF', o36: 'Lig' },
+  3: { name: 'AP3 低溫電熱定時', r00: -20.0, r01: 2.0, r02: -24.0, r03: -18.0, d01: 'EL', d02: 6.0, d03: 12, d04: 15, d09: 'OFF', d10: 'non', d18: 0, d19: 20.0, d30: 0, F01: 'FAo', o07: 'rE', o61: 'AP3', o71: 'dEF', o36: 'Lig' },
+  4: { name: 'AP4 中溫電熱溫停', r00: 2.0, r01: 2.0, r02: 0.0, r03: 4.0, d01: 'EL', d02: 6.0, d03: 8, d04: 30, d09: 'OFF', d10: 'dEF', d18: 0, d19: 20.0, d30: 0, F01: 'FAo', o07: 'rE', o61: 'AP4', o71: 'dEF', o36: 'Lig' },
+  5: { name: 'AP5 低溫電熱溫停', r00: -24.0, r01: 2.0, r02: -26.0, r03: -20.0, d01: 'EL', d02: 6.0, d03: 12, d04: 30, d09: 'OFF', d10: 'dEF', d18: 0, d19: 20.0, d30: 0, F01: 'FAo', o07: 'rE', o61: 'AP5', o71: 'dEF', o36: 'Lig' },
+  6: { name: 'AP6 精簡選單', r00: 2.0, r01: 2.0, r02: -35.0, r03: 50.0, d01: 'EL', d02: 6.0, d03: 8, d04: 30, d09: 'OFF', d10: 'non', d18: '-', d19: '-', d30: '-', F01: 'FAo', o07: 'rE', o61: 'AP6', o71: 'dEF', o36: 'Lig' },
+  7: { name: 'AP7 加熱恆溫', r00: 50.0, r01: 4.0, r02: 30.0, r03: 70.0, d01: 'no', d02: 6.0, d03: 8, d04: 30, d09: '-', d10: '-', d18: '-', d19: '-', d30: '-', F01: 'FAo', o07: 'Ht', o61: 'AP7', o71: 'ALA', o36: 'Lig' }
+};
+
+const GROUPS = [
+  { code: 'cFg', name: '組態設定' }, { code: 'r--', name: '溫度與控制' }, { code: 'A--', name: '警報與電壓' },
+  { code: 'd--', name: '除霜控制' }, { code: 'F--', name: '風扇控制' }, { code: 'c--', name: '壓縮機保護' },
+  { code: 'o--', name: '其他與計數' }, { code: 'P--', name: '極性與鎖定' }
+];
+
+const PARAM_DEFS = [
+  { group: 'cFg', code: 'r12', desc: '主開關 (-1=服務, 0=OFF, 1=ON)', range: '-1..1', unit: '', def: 1, type: 'num', step: 1, min: -1, max: 1 },
+  { group: 'cFg', code: 'o61', desc: '預載應用程式 (AP0–AP7)', range: 'AP0..AP7', unit: '', def: 'AP0', type: 'enum', opts: ['AP0','AP1','AP2','AP3','AP4','AP5','AP6','AP7'] },
+  { group: 'cFg', code: 'o07', desc: '主模式 (rE=冷卻, Ht=加熱)', range: 'rE/Ht', unit: '', def: 'rE', type: 'enum', opts: ['rE','Ht'] },
+  { group: 'cFg', code: 'o06', desc: '感測器類型 (n5/n10/Ptc/Pt1)', range: 'n5..Pt1', unit: '', def: 'n10', type: 'enum', opts: ['n5','n10','Ptc','Pt1'] },
+  { group: 'cFg', code: 'o71', desc: 'DO2 設定 (dEF/ALA/Lig)', range: 'dEF..Lig', unit: '', def: 'dEF', type: 'enum', opts: ['dEF','ALA','Lig'] },
+  { group: 'cFg', code: 'o36', desc: 'DO4 設定 (ERC 214 專用)', range: 'Lig/ALA', unit: '', def: 'Lig', type: 'enum', opts: ['Lig','ALA'] },
+  { group: 'r--', code: 'r00', desc: '溫度設定點', range: '-100..200', unit: '°C/°F', def: 2.0, type: 'num', step: 0.5, min: -100, max: 200 },
+  { group: 'r--', code: 'r01', desc: '控制差動', range: '0.1..20', unit: 'K', def: 2.0, type: 'num', step: 0.5, min: 0.1, max: 20 },
+  { group: 'r--', code: 'r02', desc: '設定點下限', range: '-100..200', unit: '°C/°F', def: -35.0, type: 'num', step: 1, min: -100, max: 200 },
+  { group: 'r--', code: 'r03', desc: '設定點上限', range: '-100..200', unit: '°C/°F', def: 50.0, type: 'num', step: 1, min: -100, max: 200 },
+  { group: 'r--', code: 'r04', desc: '顯示偏移校正', range: '-10..10', unit: 'K', def: 0.0, type: 'num', step: 0.5, min: -10, max: 10 },
+  { group: 'r--', code: 'r05', desc: '顯示單位 (C/F)', range: 'C/F', unit: '', def: 'C', type: 'enum', opts: ['C','F'] },
+  { group: 'r--', code: 'r09', desc: 'Sair 校準', range: '-20..20', unit: 'K', def: 0.0, type: 'num', step: 0.5, min: -20, max: 20 },
+  { group: 'r--', code: 'r13', desc: '夜間節能偏移', range: '-50..50', unit: 'K', def: 0.0, type: 'num', step: 0.5, min: -50, max: 50 },
+  { group: 'r--', code: 'r40', desc: '參考偏移量', range: '-50..20', unit: '°C', def: 0.0, type: 'num', step: 0.5, min: -50, max: 20 },
+  { group: 'r--', code: 'r96', desc: '降溫持續時間', range: '0..960', unit: 'min', def: 0, type: 'num', step: 10, min: 0, max: 960 },
+  { group: 'r--', code: 'r97', desc: '降溫最低限制', range: '-100..200', unit: '°C', def: 0.0, type: 'num', step: 1, min: -100, max: 200 },
+  { group: 'A--', code: 'A03', desc: '常態溫度警報延遲', range: '0..240', unit: 'min', def: 30, type: 'num', step: 5, min: 0, max: 240 },
+  { group: 'A--', code: 'A12', desc: '降溫/啟動/除霜警報延遲', range: '0..240', unit: 'min', def: 60, type: 'num', step: 5, min: 0, max: 240 },
+  { group: 'A--', code: 'A13', desc: '高溫警報上限', range: '-100..200', unit: '°C', def: 8.0, type: 'num', step: 1, min: -100, max: 200 },
+  { group: 'A--', code: 'A14', desc: '低溫警報下限', range: '-100..200', unit: '°C', def: -30.0, type: 'num', step: 1, min: -100, max: 200 },
+  { group: 'A--', code: 'A37', desc: '冷凝器高溫警報', range: '0..200', unit: '°C', def: 80, type: 'num', step: 1, min: 0, max: 200 },
+  { group: 'A--', code: 'A54', desc: '冷凝器高溫鎖斷 (A80)', range: '0..200', unit: '°C', def: 85, type: 'num', step: 1, min: 0, max: 200 },
+  { group: 'A--', code: 'A72', desc: '電壓保護啟用', range: 'no/yES', unit: '', def: 'no', type: 'enum', opts: ['no','yES'] },
+  { group: 'A--', code: 'A73', desc: '最低投入電壓', range: '0..270', unit: 'V', def: 0, type: 'num', step: 5, min: 0, max: 270 },
+  { group: 'A--', code: 'A74', desc: '最低切離電壓', range: '0..270', unit: 'V', def: 0, type: 'num', step: 5, min: 0, max: 270 },
+  { group: 'A--', code: 'A75', desc: '最高電壓上限', range: '0..270', unit: 'V', def: 270, type: 'num', step: 5, min: 0, max: 270 },
+  { group: 'd--', code: 'd01', desc: '除霜方式 (no/nAt/EL/gAS)', range: 'no..gAS', unit: '', def: 'EL', type: 'enum', opts: ['no','nAt','EL','gAS'] },
+  { group: 'd--', code: 'd02', desc: '除霜停止溫度', range: '0..50', unit: '°C', def: 6.0, type: 'num', step: 0.5, min: 0, max: 50 },
+  { group: 'd--', code: 'd03', desc: '除霜間隔', range: '0..240', unit: 'h', def: 8, type: 'num', step: 1, min: 0, max: 240 },
+  { group: 'd--', code: 'd04', desc: '最長除霜時間', range: '0..480', unit: 'min', def: 30, type: 'num', step: 5, min: 0, max: 480 },
+  { group: 'd--', code: 'd06', desc: '滴水延遲', range: '0..60', unit: 'min', def: 0, type: 'num', step: 1, min: 0, max: 60 },
+  { group: 'd--', code: 'd07', desc: '除霜後風扇延遲', range: '0..60', unit: 'min', def: 0, type: 'num', step: 1, min: 0, max: 60 },
+  { group: 'd--', code: 'd09', desc: '除霜期間風扇', range: 'oFF/on', unit: '', def: 'on', type: 'enum', opts: ['oFF','on'] },
+  { group: 'd--', code: 'd10', desc: '除霜停止感測器', range: 'non..dEF', unit: '', def: 'non', type: 'enum', opts: ['non','Air','dEF'] },
+  { group: 'd--', code: 'd18', desc: '壓縮機累積運轉除霜門檻', range: '0..96', unit: 'hour', def: 0, type: 'num', step: 1, min: 0, max: 96 },
+  { group: 'd--', code: 'd19', desc: '按需除霜 (20=OFF)', range: '0..20', unit: 'K', def: 20.0, type: 'num', step: 0.5, min: 0, max: 20 },
+  { group: 'd--', code: 'd30', desc: '降溫後除霜延遲', range: '0..960', unit: 'min', def: 0, type: 'num', step: 10, min: 0, max: 960 },
+  { group: 'F--', code: 'F01', desc: '停機風扇模式', range: 'FFc/FAo/FPL', unit: '', def: 'FAo', type: 'enum', opts: ['FFc','FAo','FPL'] },
+  { group: 'c--', code: 'C01', desc: '最短 ON 時間', range: '0..30', unit: 'min', def: 0, type: 'num', step: 1, min: 0, max: 30 },
+  { group: 'c--', code: 'C02', desc: '最短 OFF 時間', range: '0..30', unit: 'min', def: 2, type: 'num', step: 1, min: 0, max: 30 },
+  { group: 'c--', code: 'C04', desc: '開門延遲', range: '0..900', unit: 'sec', def: 900, type: 'num', step: 10, min: 0, max: 900 },
+  { group: 'c--', code: 'C70', desc: '零交越切換', range: 'no/yES', unit: '', def: 'yES', type: 'enum', opts: ['no','yES'] },
+  { group: 'o--', code: 'o01', desc: '開機輸出延遲', range: '0..600', unit: 'sec', def: 10, type: 'num', step: 1, min: 0, max: 600 },
+  { group: 'o--', code: 'o02', desc: 'DI1 功能', range: 'nC..Sc', unit: '', def: 'nC', type: 'enum', opts: ['nC','Sdc','doo','doA','SCH','nig','rFd','EAL','dEF','Pud','Sc'] },
+  { group: 'o--', code: 'o03', desc: '序列位址', range: '0..247', unit: '', def: 0, type: 'num', step: 1, min: 0, max: 247 },
+  { group: 'o--', code: 'o05', desc: '密碼 (PS)', range: '0..999', unit: '', def: 0, type: 'num', step: 1, min: 0, max: 999 },
+  { group: 'o--', code: 'o15', desc: '顯示解析度', range: '0.1/0.5/1.0', unit: 'K', def: 0.1, type: 'enum', opts: [0.1, 0.5, 1.0] },
+  { group: 'o--', code: 'o37', desc: 'DI2 功能', range: 'nC..Pud', unit: '', def: 'nC', type: 'enum', opts: ['nC','Sdc','doo','doA','SCH','nig','rFd','EAL','dEF','Pud','Sc'] },
+  { group: 'o--', code: 'o38', desc: '照明控制', range: 'on/dAn/doo', unit: '', def: 'on', type: 'enum', opts: ['on','dAn','doo'] },
+  { group: 'o--', code: 'o67', desc: '存為原廠設定', range: 'no/yES', unit: '', def: 'no', type: 'enum', opts: ['no','yES'] },
+  { group: 'o--', code: 'o91', desc: '除霜顯示', range: 'Air/FrE/-d-', unit: '', def: '-d-', type: 'enum', opts: ['Air','FrE','-d-'] },
+  { group: 'P--', code: 'P73', desc: 'DI1 極性', range: 'nc/no', unit: '', def: 'no', type: 'enum', opts: ['no','nc'] },
+  { group: 'P--', code: 'P74', desc: 'DI2 極性', range: 'nc/no', unit: '', def: 'no', type: 'enum', opts: ['no','nc'] },
+  { group: 'P--', code: 'P75', desc: '反向警報繼電器', range: '0/1', unit: '', def: 0, type: 'enum', opts: [0, 1] },
+  { group: 'P--', code: 'P76', desc: '按鍵鎖定', range: 'no/yES', unit: '', def: 'no', type: 'enum', opts: ['no','yES'] }
+];
+
+const ALARM_DEFS = [
+  { code: 'E29', label: 'Sair 故障' }, { code: 'E27', label: 'S5 故障' }, { code: 'E30', label: 'Sc 故障' },
+  { code: 'A01', label: '高溫警報' }, { code: 'A02', label: '低溫警報' }, { code: 'A99', label: '高壓保護' },
+  { code: 'AA1', label: '低壓保護' }, { code: 'A61', label: '冷凝器高溫' }, { code: 'A80', label: '冷凝器鎖定' },
+  { code: 'A04', label: '開門警報' }, { code: 'A15', label: 'DI 警報' }, { code: 'A45', label: '待機警報' }
+];
+
+const state = {
+  model: '213', // 211 | 213 | 214
+  sair: 2.0, s5: -4.0, sc: 36.0, vac: 230,
+  di1: false, di2: false, night: false,
+  timeAccel: 1,
+  startupDelaySec: 0,
+  compMinOffSec: 0,
+  defrostActive: false, defrostSec: 0, dripSec: 0,
+  pullDownActive: false, pullDownSec: 0,
+  compOn: false, fanOn: false, defRelayOn: false, do4On: false,
+  condBlocked: false, _voltHintShown: false,
+  u00: 'S0',
+  keypadLocked: false, lockBannerUntil: 0,
+  params: {}, alarms: {}, manualAlarms: {}
+};
+
+const ui = { mode: 'RUN', groupIdx: 0, paramIdx: 0, editing: false, editVal: 0, editEnumIdx: 0 };
+
+function initParamsFromApp(appId) {
+  const preset = APP_PRESETS_213[appId] || APP_PRESETS_213[0];
+  PARAM_DEFS.forEach(d => { state.params[d.code] = d.def; });
+  Object.entries(preset).forEach(([k, v]) => { if (k !== 'name' && k in state.params) state.params[k] = v; });
+  ALARM_DEFS.forEach(a => { state.alarms[a.code] = false; state.manualAlarms[a.code] = false; });
+  state.condBlocked = false;
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+function appendLog(type, text) {
+  const box = document.getElementById('evt-log');
+  const div = document.createElement('div');
+  div.className = `log-${type}`;
+  div.textContent = `[${new Date().toLocaleTimeString('zh-TW', { hour12: false })}] ${text}`;
+  box.appendChild(div); box.scrollTop = box.scrollHeight;
+}
+
+function switchModel(model) {
+  state.model = model;
+  document.querySelectorAll('.model-btn').forEach(b => b.classList.toggle('active', b.dataset.model === model));
+  renderWiringSVG();
+  updateSimulation(0);
+  appendLog('evt', `切換硬體型號為 Danfoss ERC ${model}`);
+  showToast(`已切換至 ERC ${model}`);
+}
+
+function renderWiringSVG() {
+  const wrap = document.getElementById('wiring-svg-wrap');
+  const m = state.model;
+  const do1Desc = state.params.o07 === 'Ht' ? '加熱器' : '壓縮機/負載';
+  const relayBlock = m === '211'
+    ? `<text x="242" y="62" fill="#94a3b8" font-size="9.5">5–7 未使用 (僅 DO1 1–2L)</text><text x="242" y="81" font-size="9.5">無 DO2/DO3/DO4</text>`
+    : m === '213'
+      ? `<text x="242" y="62" fill="#fbbf24" font-size="9.5">5 DO2(除霜/警報/燈)</text><text x="242" y="78" font-size="9.5">6 DO3(風扇) · 7 未使用</text>`
+      : `<text x="242" y="62" fill="#fbbf24" font-size="9.5">5 DO2(除霜/警報/燈)</text><text x="242" y="78" font-size="9.5">6 DO3(風扇) · 7 DO4(警/燈)</text>`;
+  const sensorBlock = m === '211'
+    ? `<text x="412" y="62" fill="#4ade80" font-size="9.5">8 未使用 · 9–10 Sair</text><text x="412" y="81" font-size="9.5">10–11 DI/Sc (10為GND共用)</text>`
+    : `<text x="412" y="62" fill="#4ade80" font-size="9.5">8 未使用 · 9–10 Sair</text><text x="412" y="81" font-size="9.5">10–11 S5 (10為GND共用)</text>`;
+  const ioBlock = m === '211'
+    ? `<text x="582" y="62" fill="#4ade80" font-size="9.5">12–14 GND/未用</text><text x="582" y="81" font-size="9.5">15–18 GND/TX/RX/+5V</text>`
+    : `<text x="582" y="62" fill="#4ade80" font-size="9.5">12 Sc/DI1 · 14 DI2</text><text x="582" y="81" font-size="9.5">(13為GND共用) · 15–18 程式埠</text>`;
+
+  wrap.innerHTML = `<svg viewBox="0 0 780 124" width="100%" height="124">
+    <rect x="6" y="8" width="768" height="108" rx="6" fill="#121822" stroke="#334155"/>
+    <text x="18" y="28" fill="#38bdf8" font-size="12" font-weight="bold">ERC ${m} 端子接線說明 (1–2L/3L–4N/5–7/8–14/15–18)</text>
+    <g font-family="monospace" fill="#e2e8f0">
+      <rect x="16" y="42" width="104" height="58" rx="4" fill="#1e293b" stroke="#475569"/>
+      <text x="24" y="62" fill="#fbbf24" font-size="10">1–2L DO1</text><text x="24" y="81" font-size="10">${do1Desc}</text>
+      <rect x="126" y="42" width="104" height="58" rx="4" fill="#1e293b" stroke="#475569"/>
+      <text x="134" y="62" fill="#fbbf24" font-size="10">3L–4N 電源</text><text x="134" y="81" font-size="10">115/230V AC</text>
+      <rect x="236" y="42" width="164" height="58" rx="4" fill="#1e293b" stroke="#475569"/>
+      ${relayBlock}
+      <rect x="406" y="42" width="164" height="58" rx="4" fill="#1e293b" stroke="#475569"/>
+      ${sensorBlock}
+      <rect x="576" y="42" width="188" height="58" rx="4" fill="#1e293b" stroke="#475569"/>
+      ${ioBlock}
+    </g>
+  </svg>`;
+}
+
+function applyAppPreset(appId, notify = true) {
+  initParamsFromApp(appId);
+  document.querySelectorAll('#app-preset-bar .preset-btn').forEach(btn => {
+    btn.classList.toggle('selected', Number(btn.dataset.app) === appId);
+  });
+  syncIOBadges();
+  renderParamTable();
+  updateSimulation(0);
+  if (notify) {
+    appendLog('evt', `套用 ${APP_PRESETS_213[appId].name}`);
+    showToast(`已套用 ${APP_PRESETS_213[appId].name}`);
+  }
+}
+
+function triggerFactoryReset() {
+  const prevR12 = Number(state.params.r12);
+  applyAppPreset(0, false);
+  Object.keys(state.manualAlarms).forEach(k => { state.manualAlarms[k] = false; });
+  state.defrostActive = false;
+  state.pullDownActive = false;
+  state.startupDelaySec = Number(state.params.o01) || 10;
+  state.lockBannerUntil = Date.now() + 1800;
+  ui.mode = 'RUN'; ui.editing = false;
+  if (prevR12 === 0) appendLog('evt', 'A80 冷凝器鎖定已隨重啟清除');
+  appendLog('alm', '執行開機 FAC 恢復原廠設定');
+  showToast('FAC 復位完成');
+  renderDisplay();
+}
+
+function toggleTimeAccel() {
+  state.timeAccel = state.timeAccel === 1 ? 30 : state.timeAccel === 30 ? 120 : 1;
+  document.getElementById('btn-time-acc').textContent = `時間加速：${state.timeAccel}x`;
+}
+
+function toggleDI(num) {
+  const key = num === 1 ? 'di1' : 'di2';
+  state[key] = !state[key];
+  const fn = num === 1 ? state.params.o02 : state.params.o37;
+  const active = state[key];
+  if (fn === 'dEF' && active) { state.defrostActive = true; state.defrostSec = 0; }
+  if (fn === 'Pud' && active) { state.pullDownActive = true; state.pullDownSec = 0; }
+  if (fn === 'nig') state.night = active;
+  if (fn === 'EAL') state.alarms.A15 = active;
+  if (fn === 'doo' || fn === 'doA') state.alarms.A04 = active;
+  appendLog('evt', `DI${num} → ${active ? 'ON' : 'OFF'} (${fn})`);
+  syncIOBadges(); updateSimulation(0);
+}
+
+function syncIOBadges() {
+  document.getElementById('di1-fn').textContent = state.params.o02;
+  document.getElementById('di2-fn').textContent = state.params.o37;
+  document.getElementById('btn-di1').classList.toggle('active', state.di1);
+  document.getElementById('btn-di2').classList.toggle('active', state.di2);
+  document.getElementById('btn-night').classList.toggle('active', state.night);
+  document.getElementById('btn-night').textContent = `夜間節能 (u13)：${state.night ? 'ON' : 'OFF'}`;
+  document.getElementById('kpi-do2-cfg').textContent = `o71 = ${state.params.o71}`;
+}
+
+function formatTemp(valC) {
+  const isF = state.params.r05 === 'F';
+  const v = isF ? (valC * 9 / 5 + 32) : valC;
+  const res = Number(state.params.o15) || 0.1;
+  return v.toFixed(res >= 1 ? 0 : 1);
+}
+
+function getVisibleParams() {
+  const q = (document.getElementById('param-search').value || '').trim().toLowerCase();
+  const grp = document.getElementById('param-group-filter').value;
+  const isReduced = state.params.o61 === 'AP6';
+  return PARAM_DEFS.map(d => {
+    const hiddenByApp = isReduced && d.group !== 'cFg' && !['r00','r01','r02','r03','d03','d04','d06','d07','F01','C01','C02','C04'].includes(d.code);
+    return { ...d, hiddenByApp };
+  }).filter(d => {
+    if (grp !== 'ALL' && d.group !== grp) return false;
+    if (!q) return true;
+    return d.code.toLowerCase().includes(q) || d.desc.toLowerCase().includes(q) || d.group.toLowerCase().includes(q);
+  });
+}
+
+function updateSimulation(dtSec) {
+  const p = state.params;
+  const effDt = dtSec * state.timeAccel;
+
+  const voltOutOfRange = state.vac > Number(p.A75) || state.vac < Number(p.A74);
+  const autoA99 = p.A72 === 'yES' && state.vac > Number(p.A75);
+  const autoAA1 = p.A72 === 'yES' && state.vac < Number(p.A74);
+  state.alarms.A99 = state.manualAlarms.A99 || autoA99;
+  state.alarms.AA1 = state.manualAlarms.AA1 || autoAA1;
+  if (p.A72 !== 'yES' && voltOutOfRange && !state._voltHintShown) {
+    state._voltHintShown = true;
+    appendLog('info', '供電電壓已超出 A74/A75，但 A72 電壓保護目前為 no（未啟用切斷）');
+  }
+
+  const autoA61 = state.sc >= Number(p.A37);
+  state.alarms.A61 = state.manualAlarms.A61 || autoA61;
+  if (state.sc >= Number(p.A54) && !state.condBlocked) {
+    state.condBlocked = true;
+    appendLog('alm', 'Sc 達 A54 阻斷門檻，觸發 A80 冷凝器鎖定');
+  }
+  state.alarms.A80 = state.manualAlarms.A80 || state.condBlocked;
+
+  const airEff = state.sair + Number(p.r04) + Number(p.r09);
+  state.alarms.A01 = state.manualAlarms.A01 || (!state.alarms.E29 && airEff > Number(p.A13));
+  state.alarms.A02 = state.manualAlarms.A02 || (!state.alarms.E29 && airEff < Number(p.A14));
+  state.alarms.A45 = state.manualAlarms.A45 || (Number(p.r12) === 0);
+
+  const mainOn = Number(p.r12) === 1;
+  const isHeat = p.o07 === 'Ht';
+
+  if (!mainOn) {
+    state.compOn = false; state.fanOn = false; state.defRelayOn = false;
+    state.u00 = 'S10';
+  } else if (state.startupDelaySec > 0) {
+    state.startupDelaySec = Math.max(0, state.startupDelaySec - effDt);
+    state.compOn = false; state.fanOn = false; state.defRelayOn = false;
+    state.u00 = 'S32';
+  } else if (!isHeat && state.defrostActive) {
+    state.defrostSec += effDt;
+    const stopTemp = (p.d10 === 'dEF' && state.s5 >= Number(p.d02)) || (p.d10 === 'Air' && airEff >= Number(p.d02));
+    if (state.defrostSec >= (Number(p.d04) || 30) * 60 || stopTemp) {
+      state.defrostActive = false;
+      state.dripSec = (Number(p.d06) || 0) * 60;
+    } else {
+      state.compOn = false; state.defRelayOn = p.d01 === 'EL'; state.fanOn = String(p.d09).toLowerCase() === 'on';
+      state.u00 = 'S14';
+    }
+  } else if (!isHeat && state.dripSec > 0) {
+    state.dripSec = Math.max(0, state.dripSec - effDt);
+    state.compOn = false; state.defRelayOn = false; state.fanOn = false;
+    state.u00 = 'S4';
+  } else {
+    const sp = Number(p.r00) + (state.night ? Number(p.r13) : 0) + Number(p.r40);
+    const diff = Number(p.r01) || 2.0;
+    const blocked = state.alarms.A99 || state.alarms.AA1 || state.condBlocked;
+    if (state.pullDownActive) {
+      state.pullDownSec += effDt;
+      if (Number(p.r96) > 0 && state.pullDownSec >= Number(p.r96) * 60) state.pullDownActive = false;
+    }
+    if (blocked) {
+      state.compOn = false; state.u00 = 'S11';
+    } else if (isHeat) {
+      state.compOn = airEff <= sp - diff * 0.5;
+      state.u00 = state.compOn ? 'S0' : 'S11';
+    } else {
+      if (!state.compOn) {
+        if (state.compMinOffSec > 0) { state.compMinOffSec = Math.max(0, state.compMinOffSec - effDt); state.u00 = 'S3'; }
+        else if (airEff >= sp + diff * 0.5 || state.pullDownActive) { state.compOn = true; state.u00 = state.pullDownActive ? 'S20' : 'S0'; }
+        else state.u00 = 'S11';
+      } else {
+        if (!state.pullDownActive && airEff <= sp - diff * 0.5) {
+          state.compOn = false; state.compMinOffSec = (Number(p.C02) || 2) * 60; state.u00 = 'S3';
+        } else state.u00 = state.pullDownActive ? 'S20' : 'S0';
+      }
+    }
+    state.defRelayOn = false;
+    state.fanOn = state.model === '211' ? false : (state.compOn || p.F01 === 'FAo' || p.F01 === 'FPL');
+  }
+
+  state.do4On = state.model === '214' && (p.o36 === 'Lig' ? true : Object.values(state.alarms).some(Boolean));
+  renderDisplay();
+  renderMonitor();
+}
+
+function renderDisplay() {
+  const p = state.params;
+  const disp = document.getElementById('disp-main');
+  const sub = document.getElementById('disp-subinfo');
+  const ind = document.getElementById('state-indicator');
+  const anyAlm = Object.values(state.alarms).some(Boolean);
+
+  document.getElementById('u-f').classList.toggle('on', p.r05 === 'F');
+  document.getElementById('u-c').classList.toggle('on', p.r05 === 'C');
+  document.getElementById('ic-bell').classList.toggle('on', anyAlm);
+  document.getElementById('ic-night').classList.toggle('on', state.night);
+  const compIc = document.getElementById('ic-comp');
+  compIc.className = `erc-ic comp ${state.pullDownActive ? 'blink' : (state.compOn ? 'on' : '')}`;
+  document.getElementById('ic-def').classList.toggle('on', state.defrostActive);
+  document.getElementById('ic-fan').classList.toggle('on', state.fanOn);
+
+  if (Date.now() < state.lockBannerUntil) {
+    disp.textContent = state.keypadLocked ? 'UnL' : 'Fac';
+    sub.textContent = state.keypadLocked ? '按鍵已解鎖' : '原廠設定復位';
+    document.getElementById('disp-status').textContent = 'SYS';
+    return;
+  }
+
+  if (ui.mode === 'RUN') {
+    ind.textContent = `主畫面 · ERC ${state.model}`;
+    const almCode = ALARM_DEFS.find(a => state.alarms[a.code])?.code;
+    if (state.alarms.E29) disp.textContent = 'Err';
+    else if (state.defrostActive && p.o91 === '-d-') disp.textContent = '-d-';
+    else if (state.pullDownActive && state.pullDownSec < 3) disp.textContent = 'Pud';
+    else if (almCode && Math.floor(Date.now() / 1200) % 2 === 1) disp.textContent = almCode;
+    else disp.textContent = formatTemp(state.sair + Number(p.r04) + Number(p.r09));
+    sub.textContent = `${p.o61} · ${p.o07} · Sair ${formatTemp(state.sair)}°${p.r05}`;
+    document.getElementById('disp-status').textContent = state.u00;
+  } else if (ui.mode === 'SETPOINT') {
+    ind.textContent = '快速設定 · r00';
+    const txt = formatTemp(ui.editing ? ui.editVal : Number(p.r00));
+    disp.innerHTML = ui.editing ? `<span class="blink-char">${txt}</span>` : txt;
+    sub.textContent = '按 ^/v 調整 · SET 儲存 · < 返回';
+    document.getElementById('disp-status').textContent = 'r00';
+  } else if (ui.mode === 'GROUP_SELECT') {
+    const g = GROUPS[ui.groupIdx];
+    ind.textContent = `選單群組 (${ui.groupIdx + 1}/${GROUPS.length})`;
+    disp.textContent = g.code;
+    sub.textContent = `${g.name} · 按 SET 進入`;
+    document.getElementById('disp-status').textContent = 'MENU';
+  } else {
+    const list = getVisibleParams();
+    const item = list[ui.paramIdx] || PARAM_DEFS[0];
+    ind.textContent = `${item.group} · ${item.code}`;
+    if (ui.editing) {
+      const vTxt = item.type === 'enum' ? String(item.opts[ui.editEnumIdx]) : String(ui.editVal);
+      disp.innerHTML = `<span class="blink-char">${vTxt}</span>`;
+      sub.textContent = `${item.desc} · SET 儲存`;
+    } else {
+      disp.textContent = item.code;
+      sub.textContent = `${item.desc} = ${p[item.code]}`;
+    }
+    document.getElementById('disp-status').textContent = item.group;
+  }
+}
+
+function renderMonitor() {
+  const u00Map = { S0: '運轉中', S2: '最短ON等待', S3: '最短OFF等待', S4: '滴水延遲', S10: '主開關OFF', S11: '待機', S14: '除霜中', S15: '除霜後風扇延遲', S17: '開門中', S20: '降溫中', S25: '手動輸出', S30: '連續循環', S32: '開機延遲' };
+  document.getElementById('kpi-u00').textContent = state.u00;
+  document.getElementById('kpi-u00-desc').textContent = u00Map[state.u00] || '運轉中';
+  document.getElementById('kpi-do1').textContent = state.compOn ? 'ON' : 'OFF';
+  const do2Active = state.params.o71 === 'ALA' ? Object.values(state.alarms).some(Boolean) : state.defRelayOn;
+  document.getElementById('kpi-do2').textContent = state.model === '211' ? 'N/A' : (do2Active ? 'ON' : 'OFF');
+  document.getElementById('kpi-do3').textContent = state.model === '211' ? 'N/A' : (state.fanOn ? 'ON' : 'OFF');
+  document.getElementById('kpi-do4-sub').textContent = state.model === '214' ? `DO4=${state.do4On ? 'ON' : 'OFF'} (${state.params.o36})` : '3A 風扇';
+
+  const alarmGrid = document.getElementById('alarm-grid');
+  const alarmSig = ALARM_DEFS.map(a => `${a.code}:${state.alarms[a.code] ? 1 : 0}`).join('|');
+  if (alarmGrid.dataset.sig !== alarmSig) {
+    alarmGrid.dataset.sig = alarmSig;
+    alarmGrid.innerHTML = ALARM_DEFS.map(a => {
+      const active = Boolean(state.alarms[a.code]);
+      return `<div class="alarm-chip ${active ? 'active' : ''}">
+        <span><strong>${a.code}</strong> ${a.label}</span>
+        <button type="button" class="preset-btn" data-toggle-alarm="${a.code}">${active ? '清除' : '觸發'}</button>
+      </div>`;
+    }).join('');
+  }
+}
+
+function renderParamTable() {
+  const rows = getVisibleParams();
+  document.getElementById('param-tbody').innerHTML = rows.map(d => `
+    <tr class="${d.hiddenByApp ? 'hidden-row' : ''}">
+      <td>${d.group}</td><td class="code-cell">${d.code}</td>
+      <td>${d.desc}${d.hiddenByApp ? ' (AP6 隱藏)' : ''}</td>
+      <td>${d.range} ${d.unit}</td><td>${d.def}</td>
+      <td class="val-cell">${state.params[d.code]}</td>
+    </tr>
+  `).join('');
+}
+
+function checkLocked() {
+  if (state.keypadLocked) {
+    state.lockBannerUntil = Date.now() + 1200;
+    showToast('LoC：請同時按住 ^ + v 解鎖');
+    renderDisplay(); return true;
+  }
+  return false;
+}
+
+function handleShortPress(btn) {
+  if (btn === 'set') {
+    if (checkLocked()) return;
+    if (ui.mode === 'RUN') { ui.mode = 'SETPOINT'; ui.editing = true; ui.editVal = Number(state.params.r00); }
+    else if (ui.mode === 'SETPOINT') {
+      state.params.r00 = Math.max(Number(state.params.r02), Math.min(Number(state.params.r03), Number(ui.editVal)));
+      ui.editing = false; ui.mode = 'RUN'; renderParamTable();
+    } else if (ui.mode === 'GROUP_SELECT') { ui.mode = 'PARAM_LIST'; ui.paramIdx = 0; ui.editing = false; }
+    else {
+      const item = getVisibleParams()[ui.paramIdx];
+      if (!item) return;
+      if (!ui.editing) { ui.editing = true; ui.editEnumIdx = item.type === 'enum' ? Math.max(0, item.opts.indexOf(state.params[item.code])) : 0; ui.editVal = Number(state.params[item.code]); }
+      else {
+        const cfgLockedCodes = ['o61', 'o07', 'o06', 'o71', 'o36'];
+        if (cfgLockedCodes.includes(item.code) && Number(state.params.r12) !== 0) {
+          showToast('需先將 r12 設為 0 (OFF) 才能變更組態參數');
+          appendLog('err', `${item.code} 受 r12 保護，需 r12=0 才能修改`);
+        } else if (item.type === 'enum') {
+          state.params[item.code] = item.opts[ui.editEnumIdx];
+          if (item.code === 'o61') applyAppPreset(Number(String(state.params.o61).replace('AP', '')), true);
+        } else state.params[item.code] = Math.max(item.min, Math.min(item.max, Number(ui.editVal)));
+        if (state.params.o67 === 'yES') {
+          const appNum = Number(String(state.params.o61).replace('AP', '')) || 0;
+          APP_PRESETS_213[appNum] = Object.assign({}, APP_PRESETS_213[appNum], state.params);
+          state.params.o67 = 'no';
+          appendLog('alm', `已將目前參數存為 AP${appNum} 自訂出廠設定 (o67)`);
+          showToast(`已存為 AP${appNum} 出廠設定`);
+        }
+        ui.editing = false; syncIOBadges(); renderWiringSVG(); renderParamTable();
+      }
+    }
+  } else if (btn === 'back') {
+    if (ui.editing) { ui.editing = false; if (ui.mode === 'SETPOINT') ui.mode = 'RUN'; }
+    else if (ui.mode === 'PARAM_LIST') ui.mode = 'GROUP_SELECT';
+    else if (ui.mode !== 'RUN') ui.mode = 'RUN';
+  } else if (btn === 'up' || btn === 'down') {
+    if (checkLocked()) return;
+    const dir = btn === 'up' ? 1 : -1;
+    if (ui.mode === 'GROUP_SELECT') ui.groupIdx = (ui.groupIdx + dir + GROUPS.length) % GROUPS.length;
+    else if (ui.mode === 'SETPOINT' && ui.editing) ui.editVal = Number((ui.editVal + dir * 0.5).toFixed(1));
+    else if (ui.mode === 'PARAM_LIST') {
+      const list = getVisibleParams();
+      if (!ui.editing) ui.paramIdx = (ui.paramIdx + dir + list.length) % list.length;
+      else {
+        const item = list[ui.paramIdx];
+        if (item.type === 'enum') ui.editEnumIdx = (ui.editEnumIdx + dir + item.opts.length) % item.opts.length;
+        else ui.editVal = Number((ui.editVal + dir * item.step).toFixed(2));
+      }
+    }
+  }
+  updateSimulation(0);
+}
+
+function handleLongPress(btn) {
+  if (btn === 'set') { if (checkLocked()) return; ui.mode = 'GROUP_SELECT'; ui.groupIdx = 0; ui.editing = false; showToast('進入 MENU'); }
+  else if (btn === 'up') {
+    const next = Number(state.params.r12) === 1 ? 0 : 1;
+    state.params.r12 = next;
+    if (next === 1 && state.condBlocked) { state.condBlocked = false; appendLog('evt', 'r12 重啟已清除 A80 冷凝器鎖定'); }
+    appendLog('evt', `主開關 r12 → ${next === 1 ? 'ON' : 'OFF'}`); renderParamTable();
+  } else if (btn === 'down') { if (checkLocked()) return; state.defrostActive = !state.defrostActive; state.defrostSec = 0; appendLog('evt', state.defrostActive ? '手動啟動除霜' : '手動中止除霜'); }
+  else if (btn === 'back') { if (checkLocked()) return; state.pullDownActive = !state.pullDownActive; state.pullDownSec = 0; appendLog('evt', state.pullDownActive ? '啟動降溫 (Pud)' : '停止降溫'); }
+  updateSimulation(0);
+}
+
+function bindKey(id, name) {
+  const el = document.getElementById(id);
+  let t = null, fired = false, activePointer = null;
+  const down = (e) => {
+    if (activePointer !== null) return;
+    if (e.cancelable) e.preventDefault();
+    activePointer = e.pointerId ?? 'mouse';
+    fired = false;
+    el.classList.add('kbd-pressed');
+    try { if (e.pointerId != null) el.setPointerCapture(e.pointerId); } catch (_) {}
+    t = setTimeout(() => { fired = true; handleLongPress(name); }, 850);
+  };
+  const up = (e) => {
+    if (activePointer === null) return;
+    if (e && e.pointerId != null && activePointer !== e.pointerId) return;
+    activePointer = null;
+    if (t) { clearTimeout(t); t = null; }
+    el.classList.remove('kbd-pressed');
+    if (!fired) handleShortPress(name);
+  };
+  const cancel = () => {
+    activePointer = null;
+    if (t) { clearTimeout(t); t = null; }
+    el.classList.remove('kbd-pressed');
+  };
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', cancel);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+bindKey('btn-back', 'back'); bindKey('btn-up', 'up'); bindKey('btn-set', 'set'); bindKey('btn-down', 'down');
+
+const held = new Set(); let kTimer = null, kCombo = false;
+window.addEventListener('keydown', e => {
+  const tag = document.activeElement.tagName;
+  if ((tag === 'INPUT' || tag === 'SELECT') && document.activeElement.type !== 'range') return;
+  if (['ArrowLeft','ArrowUp','ArrowDown','Enter'].includes(e.key)) e.preventDefault();
+  if (e.repeat) return;
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    held.add(e.key);
+    if (held.has('ArrowUp') && held.has('ArrowDown') && !kCombo) {
+      kCombo = true;
+      if (ui.editing && ui.mode === 'SETPOINT') { ui.editVal = 0; renderDisplay(); return; }
+      kTimer = setTimeout(() => { if (state.keypadLocked) { state.keypadLocked = false; state.lockBannerUntil = Date.now() + 1500; renderDisplay(); } }, 900);
+      return;
+    }
+    const n = e.key === 'ArrowUp' ? 'up' : 'down';
+    document.getElementById(`btn-${n}`).classList.add('kbd-pressed');
+    kTimer = setTimeout(() => { kTimer = 'FIRED'; handleLongPress(n); }, 850);
+  } else if (e.key === 'ArrowLeft') { document.getElementById('btn-back').classList.add('kbd-pressed'); kTimer = setTimeout(() => { kTimer = 'FIRED'; handleLongPress('back'); }, 850); }
+  else if (e.key === 'Enter') { document.getElementById('btn-set').classList.add('kbd-pressed'); kTimer = setTimeout(() => { kTimer = 'FIRED'; handleLongPress('set'); }, 850); }
+});
+window.addEventListener('keyup', e => {
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    held.delete(e.key); document.getElementById(e.key === 'ArrowUp' ? 'btn-up' : 'btn-down').classList.remove('kbd-pressed');
+    if (kTimer && kTimer !== 'FIRED') { clearTimeout(kTimer); if (!kCombo) handleShortPress(e.key === 'ArrowUp' ? 'up' : 'down'); }
+    kTimer = null; if (!held.has('ArrowUp') && !held.has('ArrowDown')) kCombo = false;
+  } else if (e.key === 'ArrowLeft') { document.getElementById('btn-back').classList.remove('kbd-pressed'); if (kTimer && kTimer !== 'FIRED') { clearTimeout(kTimer); handleShortPress('back'); } kTimer = null; }
+  else if (e.key === 'Enter') { document.getElementById('btn-set').classList.remove('kbd-pressed'); if (kTimer && kTimer !== 'FIRED') { clearTimeout(kTimer); handleShortPress('set'); } kTimer = null; }
+});
+
+document.querySelectorAll('.model-btn').forEach(b => b.addEventListener('click', () => switchModel(b.dataset.model)));
+document.getElementById('btn-power-rst').addEventListener('click', triggerFactoryReset);
+document.getElementById('btn-time-acc').addEventListener('click', toggleTimeAccel);
+document.getElementById('btn-di1').addEventListener('click', () => toggleDI(1));
+document.getElementById('btn-di2').addEventListener('click', () => toggleDI(2));
+document.getElementById('btn-night').addEventListener('click', () => { state.night = !state.night; syncIOBadges(); updateSimulation(0); });
+document.getElementById('sim-sair').addEventListener('input', e => { state.sair = parseFloat(e.target.value); document.getElementById('lbl-sair').textContent = `${state.sair.toFixed(1)} °C`; updateSimulation(0); });
+document.getElementById('sim-s5').addEventListener('input', e => { state.s5 = parseFloat(e.target.value); document.getElementById('lbl-s5').textContent = `${state.s5.toFixed(1)} °C`; updateSimulation(0); });
+document.getElementById('sim-sc').addEventListener('input', e => { state.sc = parseFloat(e.target.value); document.getElementById('lbl-sc').textContent = `${state.sc.toFixed(0)} °C`; updateSimulation(0); });
+document.getElementById('sim-vac').addEventListener('input', e => { state.vac = parseFloat(e.target.value); document.getElementById('lbl-vac').textContent = `${state.vac.toFixed(0)} V`; updateSimulation(0); });
+document.querySelectorAll('#app-preset-bar .preset-btn').forEach(b => b.addEventListener('click', () => applyAppPreset(Number(b.dataset.app), true)));
+document.getElementById('btn-apply-app').addEventListener('click', () => applyAppPreset(Number(String(state.params.o61).replace('AP', '')) || 0, true));
+document.getElementById('param-search').addEventListener('input', renderParamTable);
+document.getElementById('param-group-filter').addEventListener('change', renderParamTable);
+document.getElementById('btn-clear-log').addEventListener('click', () => { document.getElementById('evt-log').innerHTML = ''; });
+document.getElementById('alarm-grid').addEventListener('click', e => {
+  const btn = e.target.closest('[data-toggle-alarm]'); if (!btn) return;
+  const code = btn.dataset.toggleAlarm;
+  const isAutoActive = (code === 'A99' && state.params.A72 === 'yES' && state.vac > Number(state.params.A75))
+    || (code === 'AA1' && state.params.A72 === 'yES' && state.vac < Number(state.params.A74))
+    || (code === 'A61' && state.sc >= Number(state.params.A37))
+    || (code === 'A80' && state.condBlocked)
+    || (code === 'A01' && !state.alarms.E29 && (state.sair + Number(state.params.r04) + Number(state.params.r09)) > Number(state.params.A13))
+    || (code === 'A02' && !state.alarms.E29 && (state.sair + Number(state.params.r04) + Number(state.params.r09)) < Number(state.params.A14))
+    || (code === 'A45' && Number(state.params.r12) === 0);
+
+  if (code === 'A80' && state.condBlocked && Number(state.params.r12) !== 0) {
+    showToast('A80 需先將 r12 設為 OFF (0) 再切回 ON (1) 復位');
+    appendLog('err', 'A80 鎖定中：需以 r12 OFF→ON 復位');
+    return;
+  }
+  const currentlyActive = Boolean(state.alarms[code]);
+  if (currentlyActive && isAutoActive && !state.manualAlarms[code]) {
+    showToast(`${code} 為目前感測器/電壓條件自動觸發，請調整滑桿或 r12 解除`);
+    appendLog('info', `${code} 由自動條件維持中，需調整輸入或 r12`);
+    return;
+  }
+  const next = !state.manualAlarms[code];
+  state.manualAlarms[code] = next;
+  state.alarms[code] = next;
+  if (code === 'A80' && !next) state.condBlocked = false;
+  appendLog('alm', `${code} 手動${next ? '觸發' : '清除'}`);
+  updateSimulation(0);
+});
+document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => {
+  const t = btn.dataset.tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === t));
+}));
+
+const STORAGE_KEY = 'danfoss_erc21x_sim_v1';
+function saveOfflineState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ model: state.model, params: state.params, sair: state.sair, s5: state.s5, sc: state.sc, vac: state.vac, night: state.night }));
+  } catch (_) {}
+}
+function loadOfflineState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (data && data.params) {
+      state.model = ['211','213','214'].includes(data.model) ? data.model : '213';
+      PARAM_DEFS.forEach(d => { if (d.code in data.params) state.params[d.code] = data.params[d.code]; });
+      state.sair = Number(data.sair ?? 2.0); state.s5 = Number(data.s5 ?? -4.0); state.sc = Number(data.sc ?? 36.0); state.vac = Number(data.vac ?? 230);
+      state.night = Boolean(data.night);
+      document.getElementById('sim-sair').value = state.sair; document.getElementById('lbl-sair').textContent = `${state.sair.toFixed(1)} °C`;
+      document.getElementById('sim-s5').value = state.s5; document.getElementById('lbl-s5').textContent = `${state.s5.toFixed(1)} °C`;
+      document.getElementById('sim-sc').value = state.sc; document.getElementById('lbl-sc').textContent = `${state.sc.toFixed(0)} °C`;
+      document.getElementById('sim-vac').value = state.vac; document.getElementById('lbl-vac').textContent = `${state.vac.toFixed(0)} V`;
+      document.querySelectorAll('.model-btn').forEach(b => b.classList.toggle('active', b.dataset.model === state.model));
+      const appNum = Number(String(state.params.o61).replace('AP', '')) || 0;
+      document.querySelectorAll('#app-preset-bar .preset-btn').forEach(btn => btn.classList.toggle('selected', Number(btn.dataset.app) === appNum));
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+initParamsFromApp(0);
+loadOfflineState();
+syncIOBadges();
+renderWiringSVG();
+renderParamTable();
+updateSimulation(0);
+function syncA72Btn() {
+  const b = document.getElementById('btn-toggle-a72');
+  if (!b) return;
+  const on = state.params.A72 === 'yES';
+  b.textContent = `A72 電壓保護：${on ? 'ON' : 'OFF'}`;
+  b.classList.toggle('selected', on);
+}
+document.getElementById('btn-toggle-a72').addEventListener('click', () => {
+  state.params.A72 = state.params.A72 === 'yES' ? 'no' : 'yES';
+  syncA72Btn();
+  renderParamTable();
+  appendLog('evt', `A72 電壓保護 → ${state.params.A72}`);
+  updateSimulation(0);
+});
+syncA72Btn();
+setInterval(saveOfflineState, 2000);
+
+function syncViewportLayout() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const orient = w >= h ? '橫向' : '直向';
+  document.documentElement.dataset.layoutMode = w < 640 ? 'mobile' : (w < 1120 ? 'tablet' : 'desktop');
+  const ind = document.getElementById('state-indicator');
+  if (ind && ind.dataset.baseText) {
+    ind.title = `${orient} ${w}×${h}`;
+  }
+}
+window.addEventListener('resize', syncViewportLayout, { passive: true });
+window.addEventListener('orientationchange', () => setTimeout(syncViewportLayout, 120), { passive: true });
+syncViewportLayout();
+
+setInterval(() => updateSimulation(0.25), 250);
+</script>
+</body>
+</html>
